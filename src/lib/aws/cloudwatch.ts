@@ -8,12 +8,13 @@ import {
 } from "@aws-sdk/client-cloudwatch";
 import { METRIC_DEFINITIONS, type MetricDefinition } from "@/lib/metric-definitions";
 import { getTimeRange, type TimeRangeKey } from "@/lib/time-ranges";
-import type { Ec2Instance, InstanceMetrics, MetricDatapoint, MetricKey, MetricSeries } from "@/lib/types";
+import type { Ec2Instance, FleetInstanceMetrics, InstanceMetrics, MetricDatapoint, MetricKey, MetricSeries } from "@/lib/types";
 import { callOptions, getAwsClients } from "./client";
 
 /**
  * Read-only CloudWatch calls. Only two APIs are used:
  *   cloudwatch:GetMetricData  all time series for one instance, in one request
+ *                             (or CPU + memory for the whole fleet, in one request)
  *   cloudwatch:ListMetrics    find the CloudWatch Agent metrics for an instance
  *
  * Nothing here ever invents a value: if CloudWatch returns no datapoints the
@@ -181,4 +182,76 @@ export async function getEc2InstanceMetrics(
     end: end.toISOString(),
     series,
   };
+}
+
+// ---------------------------------------------------------------------------
+// Fleet view (Overview page)
+// ---------------------------------------------------------------------------
+
+const CPU_DEF = METRIC_DEFINITIONS.find((d) => d.key === "cpu")!;
+const MEMORY_DEF = METRIC_DEFINITIONS.find((d) => d.key === "memory")!;
+
+/**
+ * CPU (AWS/EC2) and memory (CWAgent) for several instances in ONE GetMetricData
+ * request, instead of one request per instance. Agent dimensions come from the
+ * same cached ListMetrics lookup the instance page uses.
+ */
+export async function getEc2FleetMetrics(
+  region: string,
+  instances: Ec2Instance[],
+  rangeKey: TimeRangeKey,
+): Promise<FleetInstanceMetrics[]> {
+  if (instances.length === 0) return [];
+  const range = getTimeRange(rangeKey);
+  // Same rule as getEc2InstanceMetrics: basic monitoring never goes below 5 minutes.
+  const periodOf = (instance: Ec2Instance) =>
+    instance.monitoring === "detailed" ? range.periodSec : Math.max(range.periodSec, 300);
+
+  const maxPeriodMs = Math.max(...instances.map(periodOf)) * 1000;
+  const end = new Date(Math.floor(Date.now() / maxPeriodMs) * maxPeriodMs);
+  const start = new Date(end.getTime() - range.hours * 3_600_000);
+
+  const agentDims = await Promise.all(instances.map((i) => findAgentMetrics(region, i.instanceId)));
+
+  const queries: MetricDataQuery[] = [];
+  instances.forEach((instance, index) => {
+    const period = periodOf(instance);
+    queries.push({
+      Id: `cpu${index}`,
+      MetricStat: {
+        Metric: {
+          Namespace: CPU_DEF.namespace,
+          MetricName: CPU_DEF.metricName,
+          Dimensions: [{ Name: "InstanceId", Value: instance.instanceId }],
+        },
+        Period: period,
+        Stat: CPU_DEF.statistic,
+      },
+      ReturnData: true,
+    });
+    const memoryDims = agentDims[index].memory;
+    if (memoryDims) {
+      queries.push({
+        Id: `mem${index}`,
+        MetricStat: {
+          Metric: { Namespace: MEMORY_DEF.namespace, MetricName: MEMORY_DEF.metricName, Dimensions: memoryDims },
+          Period: period,
+          Stat: MEMORY_DEF.statistic,
+        },
+        ReturnData: true,
+      });
+    }
+  });
+
+  const results = await getMetricData(region, queries, start, end);
+
+  return instances.map((instance, index) => {
+    const period = periodOf(instance);
+    return {
+      instanceId: instance.instanceId,
+      periodSec: period,
+      cpu: toDatapoints(results.get(`cpu${index}`), CPU_DEF, period),
+      memory: agentDims[index].memory ? toDatapoints(results.get(`mem${index}`), MEMORY_DEF, period) : null,
+    };
+  });
 }

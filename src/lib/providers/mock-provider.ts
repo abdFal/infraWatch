@@ -3,6 +3,7 @@ import { METRIC_DEFINITIONS, type MetricDefinition } from "@/lib/metric-definiti
 import { getTimeRange, type TimeRangeKey } from "@/lib/time-ranges";
 import type {
   Ec2Instance,
+  FleetInstanceMetrics,
   InstanceMetrics,
   InstanceState,
   MetricDatapoint,
@@ -331,5 +332,19 @@ export class MockMonitoringProvider implements MonitoringProvider {
       end: new Date(end).toISOString(),
       series,
     };
+  }
+
+  async getFleetMetrics(region: string, instances: Ec2Instance[], rangeKey: TimeRangeKey): Promise<FleetInstanceMetrics[]> {
+    const all = await Promise.all(instances.map((instance) => this.getInstanceMetrics(region, instance, rangeKey)));
+    return all.map((metrics) => {
+      const cpu = metrics.series.find((s) => s.key === "cpu");
+      const memory = metrics.series.find((s) => s.key === "memory");
+      return {
+        instanceId: metrics.instanceId,
+        periodSec: metrics.periodSec,
+        cpu: cpu?.datapoints ?? [],
+        memory: memory && memory.status !== "agent_required" ? memory.datapoints : null,
+      };
+    });
   }
 }

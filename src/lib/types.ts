@@ -133,6 +133,56 @@ export interface InstanceMetrics {
   series: MetricSeries[];
 }
 
+/**
+ * A running instance whose latest CPU datapoint is at or above this value counts
+ * as an alert on the Overview. It's also the dashed alarm line on the fleet chart.
+ */
+export const CPU_ALERT_THRESHOLD = 80;
+
+/** CPU and memory for one instance, as returned by a provider for the fleet view. */
+export interface FleetInstanceMetrics {
+  instanceId: string;
+  periodSec: number;
+  cpu: MetricDatapoint[];
+  /** null = the CloudWatch Agent isn't publishing memory for this instance. */
+  memory: MetricDatapoint[] | null;
+}
+
+export interface FleetInstanceRow
+  extends Pick<Ec2Instance, "source" | "instanceId" | "name" | "instanceType" | "availabilityZone" | "state"> {
+  /** Latest CPU %, or null when stopped or no datapoints. */
+  cpu: number | null;
+}
+
+export interface FleetAlert extends Pick<Ec2Instance, "source" | "instanceId" | "name"> {
+  kind: "impaired" | "high_cpu";
+  cpu: number | null;
+}
+
+export interface FleetSourceStats {
+  source: DataSource;
+  /** Running instances whose metrics were included. */
+  sampled: number;
+  /** Of those, how many have recent mem_used_percent datapoints. */
+  memoryReporting: number;
+  failed: boolean;
+}
+
+export interface FleetOverview {
+  region: string;
+  range: TimeRangeKey;
+  running: number;
+  /** Running instances included in the averages (capped per source). */
+  sampled: number;
+  cpu: { datapoints: MetricDatapoint[]; latest: number | null; peak: MetricDatapoint | null };
+  memory: { average: number | null; reporting: number };
+  instances: FleetInstanceRow[];
+  totalInstances: number;
+  alerts: FleetAlert[];
+  sources: FleetSourceStats[];
+  generatedAt: string;
+}
+
 export interface Paginated<T> {
   items: T[];
   page: number;

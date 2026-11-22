@@ -1,4 +1,4 @@
-import type { DataSource, Ec2Instance, InstanceMetrics } from "@/lib/types";
+import type { DataSource, Ec2Instance, FleetInstanceMetrics, InstanceMetrics } from "@/lib/types";
 import type { TimeRangeKey } from "@/lib/time-ranges";
 
 /**
@@ -19,6 +19,8 @@ export interface MonitoringProvider {
     instance: Ec2Instance,
     range: TimeRangeKey,
   ): Promise<InstanceMetrics>;
+  /** CPU and memory only, for several running instances at once (the Overview). */
+  getFleetMetrics(region: string, instances: Ec2Instance[], range: TimeRangeKey): Promise<FleetInstanceMetrics[]>;
 }
 
 export type ProviderErrorCode =

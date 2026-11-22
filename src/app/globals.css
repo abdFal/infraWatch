@@ -57,6 +57,7 @@
   --chart-axis: var(--color-navy-500);
   --chart-cursor: var(--color-navy-300);
   --chart-surface: #ffffff;
+  --chart-alert: #b45309; /* amber-700: alarm threshold line */
 }
 
 /* Native controls (select menus, scrollbars) follow the theme too. */
@@ -67,6 +68,7 @@
   --chart-axis: var(--color-navy-400);
   --chart-cursor: var(--color-navy-500);
   --chart-surface: var(--color-navy-900);
+  --chart-alert: #fbbf24; /* amber-400 */
 }
 
 body {

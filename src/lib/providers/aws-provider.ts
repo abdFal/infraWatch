@@ -1,9 +1,9 @@
 import "server-only";
-import { getEc2InstanceMetrics } from "@/lib/aws/cloudwatch";
+import { getEc2FleetMetrics, getEc2InstanceMetrics } from "@/lib/aws/cloudwatch";
 import { getEc2Instance, listEc2Instances } from "@/lib/aws/ec2";
 import { isInstanceNotFound, toProviderError } from "@/lib/aws/errors";
 import type { TimeRangeKey } from "@/lib/time-ranges";
-import type { Ec2Instance, InstanceMetrics } from "@/lib/types";
+import type { Ec2Instance, FleetInstanceMetrics, InstanceMetrics } from "@/lib/types";
 import type { MonitoringProvider } from "./monitoring-provider";
 
 /**
@@ -36,6 +36,14 @@ export class AwsMonitoringProvider implements MonitoringProvider {
   async getInstanceMetrics(region: string, instance: Ec2Instance, range: TimeRangeKey): Promise<InstanceMetrics> {
     try {
       return await getEc2InstanceMetrics(region, instance, range);
+    } catch (error) {
+      throw toProviderError(error, region);
+    }
+  }
+
+  async getFleetMetrics(region: string, instances: Ec2Instance[], range: TimeRangeKey): Promise<FleetInstanceMetrics[]> {
+    try {
+      return await getEc2FleetMetrics(region, instances, range);
     } catch (error) {
       throw toProviderError(error, region);
     }

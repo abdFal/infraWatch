@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 export const GET = withApi(async () => {
   const [summary, activity] = await Promise.all([
     getSummary(),
-    listActivity({ page: 1, pageSize: 8 }),
+    listActivity({ page: 1, pageSize: 5 }),
   ]);
   return NextResponse.json({ data: { summary, recentActivity: activity.items } });
 });
