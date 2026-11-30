@@ -283,8 +283,12 @@ sudo certbot renew --dry-run
 
 ## 12. Deploying updates (server)
 
+Pushes and merges to `main` deploy automatically through GitHub Actions: see [CICD.md](CICD.md).
+
+To deploy by hand, as `ubuntu` on the server:
+
 ```bash
-cd /var/www/devops-dashboard && git pull && npm ci && npm run db:deploy && npm run build && pm2 restart devops-dashboard
+cd /var/www/devops-dashboard && git pull && bash deploy/scripts/deploy.sh
 ```
 
 ## 13. Backups (server)
