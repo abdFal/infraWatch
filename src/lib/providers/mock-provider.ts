@@ -3,6 +3,7 @@ import { METRIC_DEFINITIONS, type MetricDefinition } from "@/lib/metric-definiti
 import { getTimeRange, type TimeRangeKey } from "@/lib/time-ranges";
 import type {
   Ec2Instance,
+  FleetInstanceMetrics,
   InstanceMetrics,
   InstanceState,
   MetricDatapoint,
@@ -73,7 +74,7 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 // Fleet generation
 // ---------------------------------------------------------------------------
 
-interface MockInstance extends Ec2Instance {
+interface MockInstance extends Omit<Ec2Instance, "source"> {
   /** Whether the CloudWatch Agent publishes memory/disk metrics. */
   hasAgent: boolean;
   /** Typical CPU load (0-100) the metric generator centres on. */
@@ -186,11 +187,12 @@ function getFleet(region: string) {
 }
 
 function toPublic(instance: MockInstance): Ec2Instance {
-  // Strip mock-only fields so the API shape matches the AWS provider exactly.
+  // Strip mock-only fields so the API shape matches the AWS provider exactly,
+  // and label every instance as generated demo data.
   const { hasAgent: _hasAgent, cpuBaseline: _cpuBaseline, ...rest } = instance;
   void _hasAgent;
   void _cpuBaseline;
-  return rest;
+  return { source: "MOCK", ...rest };
 }
 
 // ---------------------------------------------------------------------------
@@ -273,7 +275,7 @@ function buildSeries(
 // ---------------------------------------------------------------------------
 
 export class MockMonitoringProvider implements MonitoringProvider {
-  readonly mode = "MOCK" as const;
+  readonly source = "MOCK" as const;
 
   /** Small artificial latency so loading states are visible during development. */
   private async latency() {
@@ -322,6 +324,7 @@ export class MockMonitoringProvider implements MonitoringProvider {
     );
 
     return {
+      source: this.source,
       instanceId: instance.instanceId,
       range: rangeKey,
       periodSec: range.periodSec,
@@ -329,5 +332,19 @@ export class MockMonitoringProvider implements MonitoringProvider {
       end: new Date(end).toISOString(),
       series,
     };
+  }
+
+  async getFleetMetrics(region: string, instances: Ec2Instance[], rangeKey: TimeRangeKey): Promise<FleetInstanceMetrics[]> {
+    const all = await Promise.all(instances.map((instance) => this.getInstanceMetrics(region, instance, rangeKey)));
+    return all.map((metrics) => {
+      const cpu = metrics.series.find((s) => s.key === "cpu");
+      const memory = metrics.series.find((s) => s.key === "memory");
+      return {
+        instanceId: metrics.instanceId,
+        periodSec: metrics.periodSec,
+        cpu: cpu?.datapoints ?? [],
+        memory: memory && memory.status !== "agent_required" ? memory.datapoints : null,
+      };
+    });
   }
 }
